@@ -1,0 +1,8 @@
+{
+  "GameID": "test7",
+  "Description": "StickyWild",
+  "BetPerLine": 1,
+  "NumRows": 3,
+  "WildSymbols": ["W"],
+  "StickyWild": true
+}

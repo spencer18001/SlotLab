@@ -1,0 +1,7 @@
+{
+  "GameID": "test2",
+  "Description": "Line_R1WithWild",
+  "BetPerLine": 1,
+  "NumRows": 3,
+  "WildSymbols": ["W"]
+}

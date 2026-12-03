@@ -1,0 +1,16 @@
+{
+  "Way": [
+    { "Symbol": "K", "Count": 3, "Odds": 5 },
+    { "Symbol": "K", "Count": 4, "Odds": 30 },
+    { "Symbol": "K", "Count": 5, "Odds": 60 },
+    { "Symbol": "K", "Count": 6, "Odds": 300 },
+    { "Symbol": "Q", "Count": 3, "Odds": 5 },
+    { "Symbol": "Q", "Count": 4, "Odds": 25 },
+    { "Symbol": "Q", "Count": 5, "Odds": 50 },
+    { "Symbol": "Q", "Count": 6, "Odds": 250 },
+    { "Symbol": "J", "Count": 3, "Odds": 5 },
+    { "Symbol": "J", "Count": 4, "Odds": 20 },
+    { "Symbol": "J", "Count": 5, "Odds": 40 },
+    { "Symbol": "J", "Count": 6, "Odds": 200 }
+  ]
+}

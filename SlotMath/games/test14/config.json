@@ -1,0 +1,11 @@
+{
+  "GameID": "test14",
+  "Description": "RandomWild",
+  "BetPerLine": 1,
+  "NumRows": 3,
+  "WildSymbols": ["W"],
+  "RandomWild": {
+    "Symbol": "W",
+    "CountWeights": [0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+  }
+}

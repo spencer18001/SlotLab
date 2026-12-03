@@ -1,0 +1,8 @@
+{
+  "GameID": "test6",
+  "Description": "Cascading",
+  "BetPerLine": 1,
+  "Cascading": true,
+  "NumRows": 3,
+  "WildSymbols": ["W"]
+}

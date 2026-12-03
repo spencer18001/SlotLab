@@ -1,0 +1,8 @@
+{
+  "GameID": "test5",
+  "Description": "Independent",
+  "BetPerLine": 1,
+  "NumRows": 3,
+  "DrawMode": "independentRows",
+  "WildSymbols": ["W"]
+}

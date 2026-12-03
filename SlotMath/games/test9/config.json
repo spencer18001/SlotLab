@@ -1,0 +1,8 @@
+{
+  "GameID": "test9",
+  "Description": "ExpandingWild",
+  "BetPerLine": 1,
+  "NumRows": 3,
+  "WildSymbols": ["W"],
+  "ExpandingWild": true
+}

@@ -1,0 +1,8 @@
+{
+  "GameID": "test11",
+  "Description": "WildMultiplier",
+  "BetPerLine": 1,
+  "NumRows": 1,
+  "WildSymbols": ["W"],
+  "WildMultiplier": 3
+}

@@ -1,0 +1,8 @@
+{
+  "GameID": "test13",
+  "Description": "MiddleRowExpandingWild",
+  "BetPerLine": 1,
+  "NumRows": 3,
+  "WildSymbols": ["W"],
+  "MiddleRowExpandingWild": true
+}
