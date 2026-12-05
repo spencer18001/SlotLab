@@ -38,6 +38,7 @@ def load_slot_tables(
                 sheet_name=payline_sheet,
                 keep_default_na=False,
             )
+            payline_df.set_index("Line", inplace=True)
 
         free_spins_df = None
         if free_spins_sheet in workbook.sheet_names:
@@ -46,6 +47,8 @@ def load_slot_tables(
                 sheet_name=free_spins_sheet,
                 keep_default_na=False,
             )
+            free_spins_df["Symbol"] = free_spins_df["Symbol"].astype(str)
+            free_spins_df.set_index("Symbol", inplace=True)
 
         game_settings = None
         if game_sheet in workbook.sheet_names:
@@ -68,16 +71,11 @@ def load_slot_tables(
     paytable_df.attrs["行"] = "由左到右的連線數"
 
     if payline_df is not None:
-        payline_df.set_index("Line", inplace=True)
-
         payline_df.attrs["表"] = "賠線表"
         payline_df.attrs["列"] = "Line"
         payline_df.attrs["行"] = "各滾輪上的 Row 索引"
 
     if free_spins_df is not None:
-        free_spins_df["Symbol"] = free_spins_df["Symbol"].astype(str)
-        free_spins_df.set_index("Symbol", inplace=True)
-
         free_spins_df.attrs["表"] = "免費遊戲次數表"
         free_spins_df.attrs["列"] = "Scatter Symbol"
         free_spins_df.attrs["行"] = "Scatter 數量"
@@ -274,6 +272,14 @@ def get_reel_symbols(reel_df, preferred_order=DEFAULT_SYMBOL_ORDER):
     )
 
 
+def get_base_symbols(symbols):
+    return [
+        symbol
+        for symbol in symbols
+        if symbol not in ("W", "S", "SS")
+    ]
+
+
 def get_reelstop_df(reel_df, symbols):
     reelstop_df = (
         reel_df.apply(lambda col: col.loc[col != ""].value_counts())
@@ -291,14 +297,6 @@ def get_reelstop_df(reel_df, symbols):
     return reelstop_df
 
 
-def get_base_symbols(symbols):
-    return [
-        symbol
-        for symbol in symbols
-        if symbol not in ("W", "S", "SS")
-    ]
-
-
 def add_wild_combination_counts(reelstop_df, symbols):
     base_symbols = get_base_symbols(symbols)
 
@@ -311,9 +309,14 @@ def add_wild_combination_counts(reelstop_df, symbols):
     for symbol in base_symbols:
         combination_symbol = f"W{symbol}"
         reelstop_df.loc[f"X_{combination_symbol}"] = (
-            reelstop_df.loc["-"]
-            - reelstop_df.loc[combination_symbol]
+            reelstop_df.loc["-"] - reelstop_df.loc[combination_symbol]
         )
+
+
+def add_scatter_window_counts(reelstop_df, window_height):
+    scatter_key = f"{window_height}S"
+    reelstop_df.loc[scatter_key] = reelstop_df.loc["S"] * window_height
+    reelstop_df.loc[f"X_{scatter_key}"] =  reelstop_df.loc["-"] - reelstop_df.loc[scatter_key]
 
 
 def get_super_stack_reelstop_df(
@@ -659,15 +662,6 @@ def get_megaways_reelstop_df(
     return reelstop_df
 
 
-def add_scatter_window_counts(reelstop_df, window_height):
-    scatter_key = f"{window_height}S"
-    reelstop_df.loc[scatter_key] = (
-        reelstop_df.loc["S"] * window_height
-    )
-    reelstop_df.loc[f"X_{scatter_key}"] = (
-        reelstop_df.loc["-"] - reelstop_df.loc[scatter_key]
-    )
-
 def _get_symbol_match_counts(table_df, symbol):
     if table_df is None or symbol not in table_df.index:
         return set()
@@ -755,10 +749,7 @@ def get_line_pattern_df(
             scatter_match_counts,
             window_height,
         )
-        line_df = pd.concat(
-            [line_df, scatter_df],
-            ignore_index=True,
-        )
+        line_df = pd.concat([line_df, scatter_df], ignore_index=True)
         line_df.attrs["表"] = "連線與 Scatter 組合"
     else:
         line_df.attrs["表"] = "連線組合"
@@ -767,7 +758,12 @@ def get_line_pattern_df(
 
     return line_df
 
-def get_line_with_wild_pattern_df(reel_df, paytable_df, symbols):
+
+def get_line_with_wild_pattern_df(
+    reel_df,
+    paytable_df,
+    symbols
+):
     base_symbols = get_base_symbols(symbols)
     match_counts = sorted(paytable_df.columns, reverse=True)
     reel_cols = list(reel_df.columns)
@@ -842,10 +838,12 @@ def get_line_with_wild_pattern_df(reel_df, paytable_df, symbols):
         rows.append(row)
 
     line_df = pd.DataFrame(rows)
+
     line_df.attrs["表"] = "R1 可為 Wild 的連線組合"
     line_df.attrs["列"] = "LineType x Symbol x MatchCount"
 
     return line_df
+
 
 def get_way_pattern_df(
     reel_df,
@@ -869,42 +867,30 @@ def get_way_pattern_df(
 
     return way_df
 
+
 def _get_paytable_value(paytable_df, symbol, match_count):
-    if (
-        symbol not in paytable_df.index
-        or match_count not in paytable_df.columns
-    ):
+    if symbol not in paytable_df.index or match_count not in paytable_df.columns:
         return 0
 
     value = paytable_df.loc[symbol, match_count]
     return 0 if value == "" or pd.isna(value) else value
 
+
 def _get_line_pay(row, paytable_df):
-    symbol_pay = _get_paytable_value(
-        paytable_df,
-        row["Symbol"],
-        row["MatchCount"],
-    )
+    symbol_pay = _get_paytable_value(paytable_df, row["Symbol"], row["MatchCount"])
 
     if row.get("LineType") != "LineWK":
         return symbol_pay
 
-    wild_pay = _get_paytable_value(
-        paytable_df,
-        "W",
-        row["LeadingWCount"],
-    )
+    wild_pay = _get_paytable_value(paytable_df, "W", row["LeadingWCount"])
     return max(symbol_pay, wild_pay)
+
 
 def add_line_rtp(line_df, reelstop_df, paytable_df):
     def get_reel_probability(key, reel_col):
         if key not in reelstop_df.index:
             return 0
-
-        return (
-            reelstop_df.loc[key, reel_col]
-            / reelstop_df.loc["-", reel_col]
-        )
+        return reelstop_df.loc[key, reel_col] / reelstop_df.loc["-", reel_col]
 
     prob_cols = []
     for reel_col in reelstop_df.columns:
