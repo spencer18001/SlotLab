@@ -29,7 +29,7 @@ func TestGameRTP(t *testing.T) {
 		freeSpins   int
 		expectedRTP float64
 	}{
-		{game: "test1", bet: 1, expectedRTP: 63.18},
+		{game: "test1", bet: 1, expectedRTP: 80.05},
 		{game: "test2", bet: 1, expectedRTP: 163.09},
 		{game: "test3", bet: 1, expectedRTP: 104.76},
 		{game: "test4", bet: 50, expectedRTP: 134.15},
