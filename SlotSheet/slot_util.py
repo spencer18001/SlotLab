@@ -700,18 +700,40 @@ def get_scatter_pattern_df(
             rows.append(row)
 
     scatter_df = pd.DataFrame(rows)
-    scatter_df.attrs["表"] = "Scatter 組合"
-    scatter_df.attrs["列"] = "Symbol x MatchCount"
 
     return scatter_df
+
+
+def add_scatter_pattern_df(
+    line_df,
+    reel_df,
+    paytable_df,
+    free_spins_df=None,
+    window_height=3,
+):
+    match_counts = (
+        _get_symbol_match_counts(paytable_df, "S")
+        | _get_symbol_match_counts(free_spins_df, "S")
+    )
+    if not match_counts:
+        return
+
+    scatter_df = get_scatter_pattern_df(
+        reel_df,
+        match_counts,
+        window_height,
+    )
+    for row in scatter_df.to_dict("records"):
+        line_df.loc[len(line_df)] = {
+            col: row.get(col, "")
+            for col in line_df.columns
+        }
 
 
 def get_line_pattern_df(
     reel_df,
     paytable_df,
     symbols,
-    free_spins_df=None,
-    window_height=3,
 ):
     base_symbols = get_base_symbols(symbols)
     match_counts = sorted(paytable_df.columns, reverse=True)
@@ -739,21 +761,7 @@ def get_line_pattern_df(
 
     line_df = pd.DataFrame(rows)
 
-    scatter_match_counts = (
-        _get_symbol_match_counts(paytable_df, "S")
-        | _get_symbol_match_counts(free_spins_df, "S")
-    )
-    if scatter_match_counts:
-        scatter_df = get_scatter_pattern_df(
-            reel_df,
-            scatter_match_counts,
-            window_height,
-        )
-        line_df = pd.concat([line_df, scatter_df], ignore_index=True)
-        line_df.attrs["表"] = "連線與 Scatter 組合"
-    else:
-        line_df.attrs["表"] = "連線組合"
-
+    line_df.attrs["表"] = "連線組合"
     line_df.attrs["列"] = "Symbol x MatchCount"
 
     return line_df
@@ -849,21 +857,13 @@ def get_way_pattern_df(
     reel_df,
     paytable_df,
     symbols,
-    free_spins_df=None,
-    window_height=3,
 ):
     way_df = get_line_pattern_df(
         reel_df,
         paytable_df,
         symbols,
-        free_spins_df,
-        window_height,
     )
-    way_df.attrs["表"] = (
-        "Way 與 Scatter 組合"
-        if "S" in way_df["Symbol"].values
-        else "Way 組合"
-    )
+    way_df.attrs["表"] = "Way 組合"
 
     return way_df
 
