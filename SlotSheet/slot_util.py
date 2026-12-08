@@ -878,8 +878,23 @@ def _get_paytable_value(paytable_df, symbol, match_count):
 
 def _get_line_pay(row, paytable_df):
     symbol_pay = _get_paytable_value(paytable_df, row["Symbol"], row["MatchCount"])
+    line_type = row.get("LineType")
 
-    if row.get("LineType") != "LineWK":
+    if line_type == "LineW":
+        match_count = row["MatchCount"]
+        if "W" in paytable_df.index and match_count in paytable_df.columns:
+            wild_pay = paytable_df.loc["W", match_count]
+            return wild_pay
+
+        return max(
+            (
+                _get_paytable_value(paytable_df, symbol, match_count)
+                for symbol in get_base_symbols(paytable_df.index)
+            ),
+            default=0,
+        )
+
+    if line_type != "LineWK":
         return symbol_pay
 
     wild_pay = _get_paytable_value(paytable_df, "W", row["LeadingWCount"])
