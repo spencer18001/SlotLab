@@ -1408,12 +1408,21 @@ def add_megaways_rtp(
 def get_fg_trigger_analysis(
     base_pattern_df,
     fg_pattern_df,
-    free_spins_df,
+    base_free_spins_df,
+    fg_free_spins_df,
 ):
-    match_counts = sorted(free_spins_df.columns)
-    free_spins = pd.to_numeric(
-        free_spins_df.loc["S", match_counts]
+    match_counts = sorted(
+        set(base_free_spins_df.columns)
+        | set(fg_free_spins_df.columns)
     )
+    initial_spins = pd.to_numeric(
+        base_free_spins_df.loc["S"].reindex(match_counts),
+        errors="coerce",
+    ).fillna(0)
+    retrigger_spins = pd.to_numeric(
+        fg_free_spins_df.loc["S"].reindex(match_counts),
+        errors="coerce",
+    ).fillna(0)
 
     base_probs = (
         base_pattern_df.loc[base_pattern_df["Symbol"] == "S"]
@@ -1429,43 +1438,28 @@ def get_fg_trigger_analysis(
     fg_trigger_df = pd.DataFrame({
         "MatchCount": match_counts,
         "BaseProb": base_probs.reindex(match_counts, fill_value=0).to_numpy(),
-        "InitialSpins": free_spins.to_numpy(),
+        "InitialSpins": initial_spins.to_numpy(),
         "FGProb": fg_probs.reindex(match_counts, fill_value=0).to_numpy(),
-        "RetriggerSpins": free_spins.to_numpy(),
+        "RetriggerSpins": retrigger_spins.to_numpy(),
     })
-    fg_trigger_df["RetriggerContribution"] = (
-        fg_trigger_df["FGProb"]
-        * fg_trigger_df["RetriggerSpins"]
-    )
+    fg_trigger_df["RetriggerContribution"] = fg_trigger_df["FGProb"] * fg_trigger_df["RetriggerSpins"]
 
     expected_retrigger_spins = (
         fg_trigger_df["RetriggerContribution"].sum()
     )
     if expected_retrigger_spins >= 1:
-        raise ValueError(
-            "Expected retrigger spins must be less than 1."
-        )
-
+        raise ValueError("Expected retrigger spins must be less than 1.")
     spin_multiplier = 1 / (1 - expected_retrigger_spins)
-    fg_trigger_df["AverageSpinsPerTrigger"] = (
-        fg_trigger_df["InitialSpins"] * spin_multiplier
-    )
-    fg_trigger_df["SpinsPerBaseSpin"] = (
-        fg_trigger_df["BaseProb"]
-        * fg_trigger_df["AverageSpinsPerTrigger"]
-    )
+
+    fg_trigger_df["AverageSpinsPerTrigger"] = fg_trigger_df["InitialSpins"] * spin_multiplier
+    fg_trigger_df["SpinsPerBaseSpin"] = fg_trigger_df["BaseProb"] * fg_trigger_df["AverageSpinsPerTrigger"]
 
     fg_trigger_summary = pd.Series(
         {
             "ExpectedRetriggerSpins": expected_retrigger_spins,
             "SpinMultiplier": spin_multiplier,
-            "InitialSpinsPerBaseSpin": (
-                fg_trigger_df["BaseProb"]
-                * fg_trigger_df["InitialSpins"]
-            ).sum(),
-            "TotalSpinsPerBaseSpin": (
-                fg_trigger_df["SpinsPerBaseSpin"].sum()
-            ),
+            "InitialSpinsPerBaseSpin": (fg_trigger_df["BaseProb"] * fg_trigger_df["InitialSpins"]).sum(),
+            "TotalSpinsPerBaseSpin": fg_trigger_df["SpinsPerBaseSpin"].sum(),
         },
         name="Value",
     )
@@ -1473,30 +1467,18 @@ def get_fg_trigger_analysis(
     fg_trigger_df.attrs["表"] = "免費遊戲觸發分析"
     fg_trigger_df.attrs["列"] = "Scatter 數量"
     fg_trigger_df.attrs["行.MatchCount"] = "Scatter 數量 j"
-    fg_trigger_df.attrs["行.BaseProb"] = (
-        "q_j：Base spin 出現 j 個 Scatter 的機率"
-    )
-    fg_trigger_df.attrs["行.InitialSpins"] = (
-        "t_j：初次觸發給予的免費遊戲次數"
-    )
-    fg_trigger_df.attrs["行.FGProb"] = (
-        "p_j：FG spin 出現 j 個 Scatter 的機率"
-    )
-    fg_trigger_df.attrs["行.RetriggerSpins"] = (
-        "s_j：再次觸發給予的免費遊戲次數"
-    )
+    fg_trigger_df.attrs["行.BaseProb"] = "q_j：Base spin 出現 j 個 Scatter 的機率"
+    fg_trigger_df.attrs["行.InitialSpins"] = "t_j：初次觸發給予的免費遊戲次數"
+    fg_trigger_df.attrs["行.FGProb"] = "p_j：FG spin 出現 j 個 Scatter 的機率"
+    fg_trigger_df.attrs["行.RetriggerSpins"] = "s_j：再次觸發給予的免費遊戲次數"
     fg_trigger_df.attrs["行.RetriggerContribution"] = "p_j s_j"
     fg_trigger_df.attrs["行.AverageSpinsPerTrigger"] = "t_j X"
     fg_trigger_df.attrs["行.SpinsPerBaseSpin"] = "Y_j = q_j t_j X"
 
     fg_trigger_summary.attrs["表"] = "免費遊戲觸發摘要"
     fg_trigger_summary.attrs["ExpectedRetriggerSpins"] = "Σ p_j s_j"
-    fg_trigger_summary.attrs["SpinMultiplier"] = (
-        "X = 1 / (1 - Σ p_j s_j)"
-    )
-    fg_trigger_summary.attrs["InitialSpinsPerBaseSpin"] = (
-        "Σ q_j t_j"
-    )
+    fg_trigger_summary.attrs["SpinMultiplier"] = "X = 1 / (1 - Σ p_j s_j)"
+    fg_trigger_summary.attrs["InitialSpinsPerBaseSpin"] = "Σ q_j t_j"
     fg_trigger_summary.attrs["TotalSpinsPerBaseSpin"] = "Σ Y_j"
 
     return fg_trigger_df, fg_trigger_summary
