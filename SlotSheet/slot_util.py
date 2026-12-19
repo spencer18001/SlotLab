@@ -319,6 +319,49 @@ def add_scatter_window_counts(reelstop_df, window_height):
     reelstop_df.loc[f"X_{scatter_key}"] =  reelstop_df.loc["-"] - reelstop_df.loc[scatter_key]
 
 
+def _count_windows_without_symbols(
+    reel,
+    target_symbols,
+    window_height,
+):
+    reel = reel.loc[reel != ""].tolist()
+
+    return sum(
+        all(
+            reel[(stop + offset) % len(reel)] not in target_symbols
+            for offset in range(window_height)
+        )
+        for stop in range(len(reel))
+    )
+
+
+def add_way_wild_combination_counts(
+    reelstop_df,
+    reel_df,
+    symbols,
+    window_height,
+):
+    base_symbols = get_base_symbols(symbols)
+
+    for symbol in base_symbols:
+        combination_symbol = f"W{symbol}"
+        reelstop_df.loc[combination_symbol] = (
+            reelstop_df.loc["W"] + reelstop_df.loc[symbol]
+        )
+
+    for symbol in base_symbols:
+        combination_symbol = f"W{symbol}"
+        target_symbols = {"W", symbol}
+        reelstop_df.loc[f"X_{combination_symbol}"] = [
+            _count_windows_without_symbols(
+                reel_df[reel_col],
+                target_symbols,
+                window_height,
+            )
+            for reel_col in reelstop_df.columns
+        ]
+
+
 def get_super_stack_reelstop_df(
     reel_df,
     super_stack_weight_df,
@@ -549,49 +592,6 @@ def get_expanding_wild_line_rtp_df(
     return expanding_line_df
 
 
-def _count_windows_without_symbols(
-    reel,
-    target_symbols,
-    window_height,
-):
-    reel = reel.loc[reel != ""].tolist()
-
-    return sum(
-        all(
-            reel[(stop + offset) % len(reel)] not in target_symbols
-            for offset in range(window_height)
-        )
-        for stop in range(len(reel))
-    )
-
-
-def add_way_wild_combination_counts(
-    reelstop_df,
-    reel_df,
-    symbols,
-    window_height,
-):
-    base_symbols = get_base_symbols(symbols)
-
-    for symbol in base_symbols:
-        combination_symbol = f"W{symbol}"
-        reelstop_df.loc[combination_symbol] = (
-            reelstop_df.loc["W"] + reelstop_df.loc[symbol]
-        ) * window_height
-
-    for symbol in base_symbols:
-        combination_symbol = f"W{symbol}"
-        target_symbols = {"W", symbol}
-        reelstop_df.loc[f"X_{combination_symbol}"] = [
-            _count_windows_without_symbols(
-                reel_df[reel_col],
-                target_symbols,
-                window_height,
-            )
-            for reel_col in reelstop_df.columns
-        ]
-
-
 def get_megaways_reelstop_df(
     reel_df,
     reel_height_df,
@@ -671,6 +671,7 @@ def _get_symbol_match_counts(table_df, symbol):
         for count, value in table_df.loc[symbol].items()
         if value != "" and pd.notna(value)
     }
+
 
 def get_scatter_pattern_df(
     reel_df,
@@ -922,6 +923,67 @@ def add_line_rtp(line_df, reelstop_df, paytable_df):
         axis=1,
     )
     line_df["RTP"] = line_df["Prob"] * line_df["Pay"]
+
+    line_df.attrs["行.Ri Prob"] = "第 i 輪符合 pattern 的機率"
+    line_df.attrs["行.Prob"] = "該組合的出現機率"
+    line_df.attrs["行.RTP"] = "Prob × Pay"
+
+
+def add_way_rtp(
+    way_df,
+    reelstop_df,
+    paytable_df,
+    symbols,
+    window_height,
+    way_pay_bet,
+):
+    base_symbols = set(get_base_symbols(symbols))
+
+    def get_reel_factor(key, reel_col):
+        if key not in reelstop_df.index:
+            return 0
+
+        count = reelstop_df.loc[key, reel_col]
+        is_symbol_count = (
+            key in base_symbols
+            or key == "W"
+            or (
+                isinstance(key, str)
+                and key.startswith("W")
+                and key[1:] in base_symbols
+            )
+        )
+        if is_symbol_count:
+            count *= window_height
+
+        return count / reelstop_df.loc["-", reel_col]
+
+    factor_cols = []
+    for reel_col in reelstop_df.columns:
+        factor_col = f"{reel_col} Factor"
+        factor_cols.append(factor_col)
+
+        way_df[factor_col] = way_df[reel_col].apply(
+            lambda key: get_reel_factor(key, reel_col)
+        )
+    way_df["Ways"] = way_df[factor_cols].prod(axis=1)
+
+    way_df["Pay"] = way_df.apply(
+        lambda row: _get_paytable_value(
+            paytable_df,
+            row["Symbol"],
+            row["MatchCount"],
+        ),
+        axis=1,
+    )
+    way_df["RTP"] = way_df["Ways"] * way_df["Pay"] / way_pay_bet
+
+    way_df.attrs["行.Ri Factor"] = "第 i 輪對 Ways 的乘數 (平均有效符號數 / 不接續機率 / 1: 由 pattern 的 K、WK、X_WK、- 決定)"
+    way_df.attrs["行.Ways"] = (
+        "一般 Symbol：一次 spin 的平均 ways 數；"
+        "Scatter：該組合的出現機率"
+    )
+    way_df.attrs["行.RTP"] = "Ways × Pay / WayPayBet"
 
 
 def add_wild_multiplier_rtp(
@@ -1311,51 +1373,6 @@ def get_mega_pattern_probability_df(payline_df, mega_case_df):
     )
 
     return pattern_probability_df
-
-
-def add_way_rtp(
-    way_df,
-    reelstop_df,
-    paytable_df,
-    window_height,
-    way_pay_bet,
-):
-    def get_reel_factor(key, reel_col):
-        if key not in reelstop_df.index:
-            return 0
-
-        count = reelstop_df.loc[key, reel_col]
-        if key in paytable_df.index:
-            count *= window_height
-
-        return count / reelstop_df.loc["-", reel_col]
-
-    factor_cols = []
-    for reel_col in reelstop_df.columns:
-        factor_col = f"{reel_col} Factor"
-        factor_cols.append(factor_col)
-
-        way_df[factor_col] = way_df[reel_col].apply(
-            lambda key: get_reel_factor(key, reel_col)
-        )
-    way_df["Ways"] = way_df[factor_cols].prod(axis=1)
-
-    way_df["Pay"] = way_df.apply(
-        lambda row: _get_paytable_value(
-            paytable_df,
-            row["Symbol"],
-            row["MatchCount"],
-        ),
-        axis=1,
-    )
-    way_df["RTP"] = way_df["Ways"] * way_df["Pay"] / way_pay_bet
-
-    way_df.attrs["行.Ri Factor"] = "第 i 輪對 Ways 的乘數 (平均有效符號數 / 不接續機率 / 1: 由 pattern 的 K、WK、X_WK、- 決定)"
-    way_df.attrs["行.Ways"] = (
-        "一般 Symbol：一次 spin 的平均 ways 數；"
-        "Scatter：該組合的出現機率"
-    )
-    way_df.attrs["行.RTP"] = "Ways × Pay / WayPayBet"
 
 
 def add_megaways_rtp(
