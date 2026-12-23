@@ -83,10 +83,9 @@ $$
 
 ## Independent Reels
 
-同欄不同輪帶時：
-```text
-每條 line 的 RTP 可能不同，必須逐條計算後取平均
-```
+同欄相同輪帶時：每條 line 的 RTP 相同，只要算一條線即可。
+
+同欄不同輪帶時：每條 line 的 RTP 可能不同，必須逐條計算後取平均。
 
 ## Cascading Reels
 
